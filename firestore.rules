@@ -1,0 +1,34 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{userId} {
+      // Users can read their own profile; admins can read all.
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      // Users can create their own profile document at registration time.
+      allow create: if isSignedIn() && request.auth.uid == userId;
+
+      // Admins can approve/reject any user.
+      // Users can only update their own displayName (prevent self-approving).
+      allow update: if isSignedIn() && (
+        isAdmin() || (
+          request.auth.uid == userId
+          && request.resource.data.diff(resource.data).changedKeys().hasOnly(['displayName'])
+        )
+      );
+
+      allow delete: if false;
+    }
+  }
+}
